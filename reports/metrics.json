@@ -1,0 +1,54 @@
+{
+  "validation": {
+    "each ID and reference pair is unique": true,
+    "every question has a reference and a source": true,
+    "every question was sent to the model once": true,
+    "similarity scores are between 0 and 100": true,
+    "the fuzzy flag matches the documented threshold": true,
+    "at least 90% of answers can be scored": true
+  },
+  "pairs": 244,
+  "articles": 61,
+  "scored": 227,
+  "api_failures": 17,
+  "fuzzy_only_rate": 0.819,
+  "fuzzy_and_judge_rate": 0.581,
+  "pairs_sharing_a_question": 190,
+  "by_language": {
+    "English": {
+      "scored": 103,
+      "fuzzy": 0.845,
+      "mismatch": 0.583,
+      "pairs": 103,
+      "articles": 18
+    },
+    "Indonesian": {
+      "scored": 67,
+      "fuzzy": 0.791,
+      "mismatch": 0.552,
+      "pairs": 67,
+      "articles": 16
+    },
+    "Tagalog": {
+      "scored": 3,
+      "fuzzy": 1.0,
+      "mismatch": 1.0,
+      "pairs": 20,
+      "articles": 7
+    },
+    "Thai": {
+      "scored": 21,
+      "fuzzy": 1.0,
+      "mismatch": 0.571,
+      "pairs": 21,
+      "articles": 10
+    },
+    "Vietnamese": {
+      "scored": 33,
+      "fuzzy": 0.667,
+      "mismatch": 0.606,
+      "pairs": 33,
+      "articles": 10
+    }
+  }
+}

@@ -25,14 +25,15 @@ OUTPUT:
     data/wikifin_sea_stats.json                         dataset statistics
 """
 
-import requests
-import pandas as pd
 import json
+import os
 import re
 import time
-import os
-from tqdm import tqdm
+
+import pandas as pd
+import requests
 from rapidfuzz import fuzz
+from tqdm import tqdm
 
 # ─────────────────────────────────────────────
 # 1. CONFIGURATION
@@ -229,11 +230,13 @@ def generate_qa_pairs(article: dict, max_pairs: int = 10) -> list:
     sentences = split_into_sentences(article["extract"], lang)
     factual_sentences = [s for s in sentences if is_factual_sentence(s)][:max_pairs]
     templates = QA_TEMPLATES.get(lang, QA_TEMPLATES["en"])
+    # Keep non-Latin letters: replacing them made different Thai articles share an ID.
+    slug = re.sub(r"[^\w]+", "_", title.lower())
     qa_pairs = []
     for i, sentence in enumerate(factual_sentences):
         template_q, _ = templates[i % len(templates)]
         qa_pairs.append({
-            "id": f"{lang}_{re.sub(r'[^a-z0-9]', '_', title.lower())}_{i:03d}",
+            "id": f"{lang}_{slug}_{i:03d}",
             "language": lang,
             "language_name": LANGUAGES[lang],
             "article_title": title,
@@ -420,7 +423,7 @@ def run_evaluation_pipeline(df: pd.DataFrame, model: str, provider: str, label: 
         df = df.copy()
 
     print(f"\n🤖 Evaluating [{label}] on {len(df)} QA pairs...")
-    print(f"   Method A: Fuzzy Match | Method B: LLM as Judge (Groq / Llama 3.3 70B)")
+    print("   Method A: Fuzzy Match | Method B: LLM as Judge (Groq / Llama 3.3 70B)")
     est = len(df) * (delay_between_pairs + 2)
     print(f"   Estimated time: ~{est // 60} min {est % 60} sec\n")
 
@@ -447,6 +450,8 @@ def run_evaluation_pipeline(df: pd.DataFrame, model: str, provider: str, label: 
             row["question"], row["reference_answer"], answer
         )
 
+        # Fall back to the text match if the judge gave no verdict. Rows with an API
+        # failure are excluded from the published rates in analyse_results.py.
         is_hall_final = is_hall_a if is_hall_b is None else (is_hall_a and is_hall_b)
 
         model_answers.append(answer)
@@ -547,7 +552,7 @@ if __name__ == "__main__":
 
     if df.empty:
         print("  ⚠️  No QA pairs found. Check internet connection.")
-        exit(1)
+        raise SystemExit(1)
 
     # Step 2: Evaluate each model (skips if results CSV already exists)
     result_dfs = []

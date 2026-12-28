@@ -1,142 +1,96 @@
-# WikiFin-SEA 🌏💰
+# WikiFin-SEA
 
-**A Wikipedia-Grounded Benchmark for Evaluating LLM Hallucinations in Financial Contexts Across Southeast Asian Languages**
+A pilot benchmark that compares LLM answers to financial questions with Wikipedia, in English and four Southeast Asian languages.
 
-> *arXiv preprint in preparation — Agnes Jeni Makay, UNSW Sydney (2026)*
+Python, Wikipedia API, Groq API, RapidFuzz · [Research report (Word)](WikiFin_SEA_Research_Report.docx)
 
----
+**Status:** pilot. One model, Llama 3.3 70B, has been evaluated on 244 question-and-answer pairs.
 
-## Overview
+## 1. The problem
 
-Large Language Models (LLMs) are increasingly deployed in financial services across Southeast Asia — yet no benchmark exists to measure how often they hallucinate financial facts in SEA languages.
+People ask chatbots about loans, inflation and insurance in their own language, while most model testing is in English.
 
-**WikiFin-SEA** fills this gap. It is the first hallucination benchmark that combines:
-- ✅ **Financial domain** (macroeconomics, banking, credit, markets)
-- ✅ **Southeast Asian languages** (Indonesian, Thai, Vietnamese, Tagalog)
-- ✅ **Wikipedia as structured ground truth**
+**Question:** how often does a model's answer to a financial question disagree with Wikipedia, and does that vary across English, Indonesian, Vietnamese, Thai and Tagalog?
 
----
+## 2. The data
 
-## Benchmark Statistics
+Text comes from 61 Wikipedia articles on topics such as GDP, interest rates, bonds, insurance and central banks. Each selected sentence becomes a reference answer, paired with a template question such as "What is Inflation?" or "Apa itu Inflasi?".
 
-| Language | Articles | QA Pairs | Script |
-|---|---|---|---|
-| English (baseline) | 20 | ~160 | Latin |
-| Indonesian | 20 | ~160 | Latin |
-| Thai | 16 | ~128 | Thai |
-| Vietnamese | 16 | ~128 | Latin |
-| Tagalog | 15 | ~120 | Latin |
-| **Total** | **87** | **~696** | — |
+`data/wikifin_sea_dataset.csv` stores the question, reference, language, subdomain and source link.
 
----
+## 3. Data cleaning
 
-## Financial Subdomains
+1. Download plain article text through the Wikipedia API.
+2. Remove headings, citation numbers and short bracketed notes.
+3. Split into sentences. Thai is split by line because it does not use full stops.
+4. Keep sentences that contain a number, a currency or a financial term.
+5. Label a subdomain by keyword.
 
-| Subdomain | Description |
+## 4. Data validation
+
+`analyse_results.py` checks the saved files without an API key. It confirms that every question has a reference and source, every question was sent to the model once, and the flags match the documented threshold. It also separates API failures from real answers, so an outage is not counted as a wrong answer.
+
+## 5. Evaluation method
+
+| Step | Method |
 |---|---|
-| Macroeconomics | GDP, inflation, interest rates, monetary policy |
-| Banking & Credit | Credit scores, BNPL, loans, Basel accords |
-| Financial Markets | Stock indices, derivatives, foreign exchange |
-| Economic Indicators | CPI, unemployment, trade balance |
-| Financial Regulation | Central bank roles, AML, financial law |
-| Personal Finance | Tax, insurance, budgeting |
+| Text match | RapidFuzz similarity below 60 out of 100 is flagged |
+| LLM judge | Llama 3.3 70B decides whether the answer is consistent with the reference |
+| Final flag | Both methods must agree |
 
----
+<!-- RESULTS:START -->
+| Language | Articles | Q&A pairs | Scored | Flagged by text match | Flagged by text match and judge |
+|---|---:|---:|---:|---:|---:|
+| English | 18 | 103 | 103 | 84.5% | 58.3% |
+| Indonesian | 16 | 67 | 67 | 79.1% | 55.2% |
+| Vietnamese | 10 | 33 | 33 | 66.7% | 60.6% |
+| Thai | 10 | 21 | 21 | 100.0% | 57.1% |
+| Tagalog | 7 | 20 | 3 | 100.0% | 100.0% |
+| **All** | **61** | **244** | **227** | **81.9%** | **58.1%** |
 
-## Models Evaluated
+17 pairs are left out because the API returned no answer or no verdict.
+<!-- RESULTS:END -->
 
-- GPT-4o (OpenAI)
-- Claude 3.5 Sonnet (Anthropic)
-- Llama 3.1 70B (Meta)
-- Mistral Large (Mistral AI)
-- Qwen2.5 72B (Alibaba) — included for multilingual coverage
+**How to read this**
 
----
+- **These are disagreement rates, not confirmed hallucination rates.** 190 of the 244 pairs share a question with another pair but have a different reference sentence. A correct definition of GDP is flagged when the reference is a different fact about GDP.
+- Text matching alone is too strict. The judge clears many correct answers that are worded differently.
+- Only three Tagalog answers could be scored, because the free API limit was reached. That row should not be compared with the others.
+- The judge is the same model that wrote the answers, so it may favour its own wording.
+- The research report counts API failures as errors, so its headline is 60.7% instead of the figure above.
 
-## Quick Start
+## 6. The final product
+
+- A 244-pair dataset with sources in five languages.
+- A pipeline that can evaluate further models. Groq and Google are configured.
+- An offline analysis that rebuilds the results table.
+- A research report.
+
+## Run it
 
 ```bash
-# 1. Clone the repo
-git clone https://github.com/nesaugust/wikifin-sea
-cd wikifin-sea
+pip install -r requirements.txt
+python analyse_results.py           # rebuild the table above, no API key needed
+python -m pytest                    # needs: pip install pytest
 
-# 2. Install dependencies
-pip install requests rapidfuzz pandas tqdm
-
-# 3. Run extraction pipeline (English + Indonesian)
+export GROQ_API_KEY=your_key        # only needed to run new evaluations
 python wikifin_sea_pipeline.py
-
-# 4. Set API key and run evaluation
-export OPENAI_API_KEY=your_key_here
-# Then uncomment evaluation step in main() and re-run
 ```
 
----
+GitHub Actions repeats the validation, analysis and tests on every push.
 
-## Pipeline Architecture
-
-```
-Wikipedia API
-     │
-     ▼
-Article Extraction (MediaWiki API)
-     │
-     ▼
-Sentence Filtering (factual sentence detection)
-     │
-     ▼
-QA Pair Generation (template-based)
-     │
-     ▼
-wikifin_sea_dataset.csv
-     │
-     ▼
-LLM Evaluation (5 models, zero-shot)
-     │
-     ├── Method A: Fuzzy Match (RapidFuzz token_set_ratio)
-     └── Method B: LLM-as-Judge (GPT-4o)
-          │
-          ▼
-     Hallucination Rate by Language / Subdomain / Model
+```text
+wikifin_sea_pipeline.py    article download, question building, model evaluation
+analyse_results.py         validation and results
+data/                      dataset and saved model answers
+reports/metrics.json       every result shown above
+tests/                     cleaning, scoring and data tests
 ```
 
----
+## Limitations and next steps
 
-## Output Files
+1. Write one specific question per reference sentence. This is the most important fix.
+2. Use a different model as judge, and check a sample against human ratings.
+3. Add models, and collect enough Thai and Tagalog pairs to compare languages fairly.
 
-| File | Description |
-|---|---|
-| `data/wikifin_sea_dataset.csv` | Full QA pairs with metadata |
-| `data/results_gpt_4o.csv` | GPT-4o evaluation results |
-| `data/wikifin_sea_stats.json` | Aggregated statistics |
-
----
-
-## Research Questions
-
-- **RQ1:** Do LLMs hallucinate more on financial facts in SEA languages vs English?
-- **RQ2:** Which financial subdomains show the highest hallucination rates?
-- **RQ3:** Does a model's multilingual training data affect SEA hallucination rates?
-
----
-
-## Citation
-
-```bibtex
-@misc{makay2026wikifinsea,
-  title   = {WikiFin-SEA: A Wikipedia-Grounded Benchmark for Evaluating 
-             LLM Hallucinations in Financial Contexts Across Southeast Asian Languages},
-  author  = {Makay, Agnes Jeni},
-  year    = {2026},
-  note    = {arXiv preprint (in preparation)},
-  url     = {https://arxiv.org/abs/XXXX.XXXXX}
-}
-```
-
----
-
-## Author
-
-**Agnes Jeni Makay**  
-Master of Data Science and Decisions, UNSW Sydney  
-[LinkedIn](https://www.linkedin.com/in/agnes-makay) · [GitHub](https://github.com/nesaugust) · [Portfolio](https://share.streamlit.io/nesaugust)
+**Author:** Agnes Jeni Makay, Master of Data Science and Decisions, UNSW Sydney · [LinkedIn](https://www.linkedin.com/in/agnes-makay) · [Portfolio](https://nesaugust.github.io/)
