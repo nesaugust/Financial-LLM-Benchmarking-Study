@@ -1,0 +1,6 @@
+line-length = 120
+extend-exclude = ["*.ipynb"]
+
+[lint]
+select = ["E", "F", "I", "B"]
+per-file-ignores = { "wikifin_sea_pipeline.py" = ["E501"] }
